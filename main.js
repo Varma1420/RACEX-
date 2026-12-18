@@ -1037,8 +1037,8 @@
         floorGlowY + targetH * 0.08,
         targetW * 0.85
       );
-      floorSheen.addColorStop(0, "rgba(212, 175, 55, 0.28)");
-      floorSheen.addColorStop(0.45, "rgba(166, 107, 22, 0.16)");
+      floorSheen.addColorStop(0, "rgba(212, 175, 55, 0.20)");
+      floorSheen.addColorStop(0.45, "rgba(168, 121, 25, 0.10)");
       floorSheen.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = floorSheen;
       ctx.fillRect(0, Math.max(0, floorGlowY - 60), targetW, targetH - Math.max(0, floorGlowY - 60));
@@ -1052,8 +1052,8 @@
         haloY,
         targetW * 0.96
       );
-      skyHalo.addColorStop(0, "rgba(212, 175, 55, 0.26)");
-      skyHalo.addColorStop(0.5, "rgba(166, 107, 22, 0.14)");
+      skyHalo.addColorStop(0, "rgba(212, 175, 55, 0.18)");
+      skyHalo.addColorStop(0.5, "rgba(168, 121, 25, 0.09)");
       skyHalo.addColorStop(1, "rgba(0, 0, 0, 0)");
       ctx.fillStyle = skyHalo;
       ctx.fillRect(0, 0, targetW, targetH);
@@ -1066,17 +1066,17 @@
         targetH * 0.18,
         targetW * 0.92
       );
-      topSpot.addColorStop(0, "rgba(191, 196, 201, 0.14)");
-      topSpot.addColorStop(0.5, "rgba(52, 58, 64, 0.18)");
-      topSpot.addColorStop(1, "rgba(23, 26, 30, 0)");
+      topSpot.addColorStop(0, "rgba(232, 201, 121, 0.08)");
+      topSpot.addColorStop(0.5, "rgba(21, 21, 21, 0.18)");
+      topSpot.addColorStop(1, "rgba(8, 8, 8, 0)");
       ctx.fillStyle = topSpot;
       ctx.fillRect(0, 0, targetW, targetH);
 
       const showroomBg = ctx.createLinearGradient(0, 0, 0, targetH);
-      showroomBg.addColorStop(0, "#171A1E");
-      showroomBg.addColorStop(0.55, "#292D32");
-      showroomBg.addColorStop(0.82, "#343A40");
-      showroomBg.addColorStop(1, "#171A1E");
+      showroomBg.addColorStop(0, "#080808");
+      showroomBg.addColorStop(0.55, "#151515");
+      showroomBg.addColorStop(0.82, "#1C1C1E");
+      showroomBg.addColorStop(1, "#080808");
       ctx.fillStyle = showroomBg;
       ctx.fillRect(0, 0, targetW, targetH);
       ctx.restore();
