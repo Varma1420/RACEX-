@@ -750,6 +750,7 @@
     prog: null,
     tex: null,
     uFrame: null,
+    uTexel: null,
     failed: false
   };
 
@@ -778,11 +779,21 @@
         varying vec2 v_uv;
         uniform sampler2D u_tex;
         uniform float u_frame;
+        uniform vec2 u_texel;
         void main() {
-          vec4 tex = texture2D(u_tex, v_uv);
-          vec3 c = tex.rgb;
-          float redness = clamp(c.r - max(c.g, c.b), 0.0, 1.0);
-          float redMask = smoothstep(0.025, 0.22, redness);
+          vec3 c0 = texture2D(u_tex, v_uv).rgb;
+          // Controlled native-resolution unsharp detail pass for crisp body contours & smoke wisps
+          vec3 cN = texture2D(u_tex, v_uv + vec2(0.0, -u_texel.y)).rgb;
+          vec3 cS = texture2D(u_tex, v_uv + vec2(0.0,  u_texel.y)).rgb;
+          vec3 cE = texture2D(u_tex, v_uv + vec2( u_texel.x, 0.0)).rgb;
+          vec3 cW = texture2D(u_tex, v_uv + vec2(-u_texel.x, 0.0)).rgb;
+          vec3 detail = clamp((c0 - (cN + cS + cE + cW) * 0.25) * 0.34, vec3(-0.075), vec3(0.075));
+          vec3 c = clamp(c0 + detail, 0.0, 1.0);
+
+          float maxGB = max(c.g, c.b);
+          float redness = clamp(c.r - maxGB, 0.0, 1.0);
+          // Leave deep obsidian blacks & neutral/cool headlights untouched; convert red smoke & rim reflections
+          float redMask = smoothstep(0.055, 0.26, redness);
 
           float tailKeep = 0.0;
           if (u_frame < 192.0) {
@@ -803,32 +814,37 @@
                 1.0 - smoothstep(0.55, 1.05, dM)
               )
             );
-            tailKeep = zone * smoothstep(0.26, 0.62, c.r);
+            tailKeep = zone * smoothstep(0.24, 0.60, c.r);
           }
 
-          float energy = clamp(c.r * 0.84 + c.g * 0.12 + c.b * 0.04, 0.0, 1.0);
-          float e = pow(energy, 1.02);
+          // Gamma-compressed tone curve prevents mid-tone smoke blow-out & preserves fine smoke depth
+          float energy = clamp(c.r * 0.78 + c.g * 0.16 + c.b * 0.06, 0.0, 1.0);
+          float e = pow(energy, 1.46);
 
-          vec3 cShadow    = vec3(0.031, 0.031, 0.031);
-          vec3 cAmber     = vec3(0.651, 0.420, 0.086);
-          vec3 cMetallic  = vec3(0.769, 0.604, 0.208);
-          vec3 cPrimary   = vec3(0.831, 0.686, 0.216);
-          vec3 cChampagne = vec3(0.945, 0.875, 0.660);
+          vec3 cShadow    = vec3(0.022, 0.020, 0.018);
+          vec3 cDeepBronze = vec3(0.265, 0.165, 0.042);
+          vec3 cAmber     = vec3(0.545, 0.365, 0.092);
+          vec3 cPrimary   = vec3(0.805, 0.640, 0.215);
+          vec3 cChampagne = vec3(0.955, 0.870, 0.585);
 
           vec3 goldCol;
-          if (e < 0.28) {
-            goldCol = mix(cShadow, cAmber, e / 0.28);
-          } else if (e < 0.56) {
-            goldCol = mix(cAmber, cMetallic, (e - 0.28) / 0.28);
-          } else if (e < 0.82) {
-            goldCol = mix(cMetallic, cPrimary, (e - 0.56) / 0.26);
+          if (e < 0.22) {
+            goldCol = mix(cShadow, cDeepBronze, e / 0.22);
+          } else if (e < 0.48) {
+            goldCol = mix(cDeepBronze, cAmber, (e - 0.22) / 0.26);
+          } else if (e < 0.76) {
+            goldCol = mix(cAmber, cPrimary, (e - 0.48) / 0.28);
           } else {
-            goldCol = mix(cPrimary, cChampagne, (e - 0.82) / 0.18);
+            goldCol = mix(cPrimary, cChampagne, (e - 0.76) / 0.24);
           }
 
+          // Subtle contrast anchor so dark black BMW body panels stay rich obsidian against golden smoke
+          float lum = dot(c, vec3(0.299, 0.587, 0.114));
+          vec3 blackAnchored = c * mix(0.88, 1.06, smoothstep(0.04, 0.38, lum));
+
           float blendAmt = redMask * (1.0 - tailKeep);
-          vec3 finalRgb = mix(c, goldCol, blendAmt);
-          gl_FragColor = vec4(finalRgb, 1.0);
+          vec3 finalRgb = mix(blackAnchored, goldCol, blendAmt);
+          gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), 1.0);
         }
       `;
 
@@ -874,6 +890,7 @@
       heroGoldGrading.prog = prog;
       heroGoldGrading.tex = tex;
       heroGoldGrading.uFrame = gl.getUniformLocation(prog, "u_frame");
+      heroGoldGrading.uTexel = gl.getUniformLocation(prog, "u_texel");
       return true;
     } catch {
       heroGoldGrading.failed = true;
@@ -883,7 +900,7 @@
 
   function gradeHeroFrameToGold(img, frameIndex) {
     if (!initHeroGoldGl()) return img;
-    const { canvas, gl, tex, uFrame } = heroGoldGrading;
+    const { canvas, gl, tex, uFrame, uTexel } = heroGoldGrading;
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
     if (w < 1 || h < 1) return img;
@@ -895,6 +912,7 @@
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
     gl.uniform1f(uFrame, typeof frameIndex === "number" ? frameIndex : 0);
+    gl.uniform2f(uTexel, 1.0 / w, 1.0 / h);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     return canvas;
   }
@@ -914,6 +932,8 @@
 
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
 
     const isDismantle = canvas.id === "dismantle-canvas";
     const sourceImg = isDismantle ? img : gradeHeroFrameToGold(img, frameIndex);
@@ -1786,7 +1806,7 @@
         const img = new Image();
         img.decoding = "async";
         img.src = getFrameUrl(kind, idx);
-        img.onload = () => drawFrameToCanvas(canvas, img);
+        img.onload = () => drawFrameToCanvas(canvas, img, idx);
       };
 
       const heroGal = document.getElementById("rm-hero-gallery");
@@ -2190,28 +2210,22 @@
     let lastDisProgress = -1;
     let lastCalloutMask = -1;
 
-    // Golden smoke, dust & light rays state
+    // Subtle peripheral golden ember sparks (kept clear of vehicle silhouette so car stays razor sharp)
     const goldCtx = heroGoldFx ? heroGoldFx.getContext("2d") : null;
-    const smokePuffs = Array.from({ length: 14 }, (_, i) => ({
-      x: (i / 14) + (Math.random() * 0.08 - 0.04),
-      y: 0.36 + Math.random() * 0.44,
-      r: 0.16 + Math.random() * 0.16,
-      vx: (Math.random() * 0.00018 + 0.00006) * (i % 2 === 0 ? 1 : -1),
-      vy: -(Math.random() * 0.00008 + 0.00002),
-      alpha: 0.08 + Math.random() * 0.09,
-      hue: i % 3 === 0 ? "232,215,160" : i % 2 === 0 ? "212,175,55" : "166,107,22"
-    }));
-    const goldDust = Array.from({ length: 48 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      size: 0.8 + Math.random() * 2.1,
-      vx: (Math.random() - 0.5) * 0.00035,
-      vy: -(0.00015 + Math.random() * 0.00035),
-      alpha: 0.25 + Math.random() * 0.65,
-      twinkle: Math.random() * Math.PI * 2
-    }));
+    const goldDust = Array.from({ length: 34 }, (_, i) => {
+      const side = i % 2 === 0 ? Math.random() * 0.28 : 0.72 + Math.random() * 0.28;
+      return {
+        x: side,
+        y: Math.random(),
+        size: 0.7 + Math.random() * 1.3,
+        vx: (Math.random() - 0.5) * 0.00028,
+        vy: -(0.00014 + Math.random() * 0.00028),
+        alpha: 0.18 + Math.random() * 0.42,
+        twinkle: Math.random() * Math.PI * 2
+      };
+    });
 
-    function renderGoldAtmosphere(progress) {
+    function renderGoldAtmosphere() {
       if (!heroGoldFx || !goldCtx) return;
       const rect = heroGoldFx.getBoundingClientRect();
       if (rect.width < 1 || rect.height < 1) return;
@@ -2225,46 +2239,7 @@
 
       goldCtx.clearRect(0, 0, w, h);
 
-      // Subtle volumetric light rays behind the car
-      const rayShift = (progress - 0.5) * w * 0.08;
-      const rayGrad = goldCtx.createRadialGradient(
-        w * 0.5 + rayShift,
-        h * 0.48,
-        w * 0.03,
-        w * 0.5 + rayShift,
-        h * 0.52,
-        w * 0.55
-      );
-      rayGrad.addColorStop(0, "rgba(232, 215, 160, 0.16)");
-      rayGrad.addColorStop(0.35, "rgba(212, 175, 55, 0.10)");
-      rayGrad.addColorStop(0.7, "rgba(166, 107, 22, 0.04)");
-      rayGrad.addColorStop(1, "rgba(8, 8, 8, 0)");
-      goldCtx.fillStyle = rayGrad;
-      goldCtx.fillRect(0, 0, w, h);
-
-      // Drifting golden smoke clouds
-      for (let i = 0; i < smokePuffs.length; i++) {
-        const p = smokePuffs[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        if (p.x < -0.2) p.x = 1.2;
-        if (p.x > 1.2) p.x = -0.2;
-        if (p.y < 0.18) p.y = 0.85;
-
-        const px = p.x * w;
-        const py = p.y * h;
-        const pr = p.r * Math.max(w, h);
-        const g = goldCtx.createRadialGradient(px, py, pr * 0.06, px, py, pr);
-        g.addColorStop(0, `rgba(${p.hue}, ${p.alpha})`);
-        g.addColorStop(0.55, `rgba(${p.hue}, ${p.alpha * 0.45})`);
-        g.addColorStop(1, `rgba(${p.hue}, 0)`);
-        goldCtx.fillStyle = g;
-        goldCtx.beginPath();
-        goldCtx.arc(px, py, pr, 0, Math.PI * 2);
-        goldCtx.fill();
-      }
-
-      // Glowing golden dust particles
+      // Subtle glowing golden embers strictly around peripheral atmosphere
       for (let i = 0; i < goldDust.length; i++) {
         const d = goldDust[i];
         d.x += d.vx;
@@ -2272,12 +2247,17 @@
         d.twinkle += 0.035;
         if (d.y < -0.05) {
           d.y = 1.05;
-          d.x = Math.random();
+          d.x = i % 2 === 0 ? Math.random() * 0.28 : 0.72 + Math.random() * 0.28;
         }
         if (d.x < -0.02) d.x = 1.02;
         if (d.x > 1.02) d.x = -0.02;
 
-        const a = d.alpha * (0.55 + 0.45 * Math.sin(d.twinkle));
+        // Fade out any ember drifting near the central vehicle zone
+        const dx = (d.x - 0.5) / 0.24;
+        const dy = (d.y - 0.56) / 0.28;
+        const centerFade = clamp((dx * dx + dy * dy - 0.65) * 1.4, 0, 1);
+        const a = d.alpha * centerFade * (0.55 + 0.45 * Math.sin(d.twinkle));
+        if (a <= 0.01) continue;
         goldCtx.fillStyle = `rgba(232, 215, 160, ${a.toFixed(3)})`;
         goldCtx.beginPath();
         goldCtx.arc(d.x * w, d.y * h, d.size * dpr, 0, Math.PI * 2);
@@ -2335,7 +2315,7 @@
             }
           }
 
-          renderGoldAtmosphere(progress);
+          renderGoldAtmosphere();
 
           if (Math.abs(progress - lastHeroProgress) > 0.0008 || forceRedraw) {
             lastHeroProgress = progress;
