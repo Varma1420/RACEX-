@@ -3093,7 +3093,7 @@
           ${renderBackBarHtml(fallbackHash)}
           <div class="auth-grid">
             <div class="auth-brand-panel">
-              <img src="${escapeHtml(CFG.brand.logoPath)}" alt="ROYAL CAR ACCESSORIES" class="auth-logo" />
+              <img src="${escapeHtml(CFG.brand.logoPath)}" alt="RACEX Royal Accessories" class="auth-logo" />
               <span class="mono-label orange">MEMBER GARAGE</span>
               <h2 class="display-sub">Your garage, <span class="accent-word">online</span></h2>
               <ul class="auth-bullets">
@@ -4164,7 +4164,7 @@
         <div class="container">
           ${renderBackBarHtml("#/shop")}
           <div class="order-card" style="max-width: 820px;">
-            <img src="${escapeHtml(CFG.brand.logoPath)}" alt="ROYAL CAR ACCESSORIES" style="max-width: 120px; width: auto; height: auto; max-height: 72px; object-fit: contain; margin-bottom: 18px;" />
+            <img src="${escapeHtml(CFG.brand.logoPath)}" alt="RACEX Royal Accessories" style="max-width: 210px; width: auto; height: auto; max-height: 76px; object-fit: contain; margin-bottom: 18px;" />
             <span class="mono-label orange">ORDER ${escapeHtml(order.status.toUpperCase())}</span>
             <h1 class="display-store" data-page-heading tabindex="-1" style="margin-top: 8px;">Thank you, <span class="accent-word">${escapeHtml(firstName)}</span></h1>
             <p class="mono-label" style="margin-top: 12px; color: var(--white);">ORDER ID: ${escapeHtml(order.id)} · ${new Date(order.createdAt).toLocaleString("en-IN")}</p>
